@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Логи — Where Winds Meet</title>
+    <link rel="stylesheet" href="/css/admin.css">
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Marcellus&display=swap" rel="stylesheet">
+</head>
+<body class="admin-page">
+    <div class="bg-ink"></div>
+    <div class="fog"></div>
+
+    <pre id="debug" style="position:fixed; top:0; left:0; right:0; color:#e74c3c; background:#000; padding:6px 10px; font-size:11px; z-index:99999; margin:0; white-space:pre-wrap; display:none;"></pre>
+
+    <div class="container" style="margin-top: 40px;">
+        <nav class="top-nav">
+            <div class="logo">WHERE WINDS MEET</div>
+            <a href="#" class="back-link" id="back-link">← Назад в управление</a>
+        </nav>
+
+        <div class="page-title">
+            <h1>📜 Журнал действий</h1>
+            <p>☯ Кто, когда и что делал</p>
+        </div>
+
+        <div class="panel" id="error-panel" style="display:none;">
+            <div class="empty-state" id="error-msg"></div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">
+                <span>Фильтры</span>
+                <span id="counter" style="font-size:13px; color:var(--text-muted); font-family:'Marcellus',serif;"></span>
+            </div>
+            <div class="form-group">
+                <input type="text" id="search-moderator" placeholder="🔍 Поиск по модератору..." style="width:100%;">
+            </div>
+            <div class="chips" id="chips" style="display:flex; flex-wrap:wrap; gap:8px;">
+                <button class="chip active" data-action="all" onclick="filterLogs('all', this)">Все</button>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">
+                <span>История</span>
+            </div>
+            <div id="logs-list">
+                <div class="empty-state">Загрузка...</div>
+            </div>
+        </div>
+    </div>
+
+    <style>
+        .chip {
+            background: rgba(255,255,255,0.05);
+            border: 1px solid transparent;
+            color: var(--text-muted);
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 13px;
+            cursor: pointer;
+            transition: 0.2s;
+            font-family: 'Marcellus', serif;
+        }
+        .chip:hover { background: rgba(255,255,255,0.1); color: var(--text-main); }
+        .chip.active {
+            background: rgba(212,175,55,0.15);
+            border-color: rgba(212,175,55,0.5);
+            color: var(--gold);
+        }
+        .log-item {
+            display: flex;
+            align-items: flex-start;
+            gap: 14px;
+            padding: 14px;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+        }
+        .log-item:last-child { border-bottom: none; }
+        .log-time { font-size: 12px; color: var(--text-muted); white-space: nowrap; min-width: 150px; padding-top: 3px; }
+        .log-content { flex: 1; min-width: 0; }
+        .log-user { color: var(--jade); font-weight: bold; font-size: 14px; margin-bottom: 4px; }
+        .log-action {
+            display: inline-block;
+            background: rgba(46,204,113,0.15);
+            color: var(--jade);
+            border: 1px solid rgba(46,204,113,0.3);
+            padding: 3px 10px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: bold;
+            margin-bottom: 6px;
+        }
+        .log-details { font-size: 13px; color: #c4bfae; line-height: 1.5; }
+        @media (max-width: 600px) {
+            .log-item { flex-direction: column; gap: 6px; }
+            .log-time { min-width: 0; }
+        }
+    </style>
+
+    <script>
+        const params = new URLSearchParams(window.location.search);
+        const showDebug = params.get('debug') === '1';
+        const dbg = document.getElementById('debug');
+        if (showDebug) dbg.style.display = 'block';
+        function log(msg) { if (showDebug) dbg.textContent += msg + '\n'; }
+
+        log('JS запущен');
+        const guildId = window.location.pathname.split('/')[2];
+        log('guildId: ' + guildId);
+
+        const backLink = document.getElementById('back-link');
+        if (backLink) backLink.href = '/manage/' + guildId;
+
+        let allLogs = [];
+        let currentAction = 'all';
+        let currentSearch = '';
+
+        function escapeHtml(s) {
+            return String(s || '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+        }
+
+        async function loadLogs() {
+            log('fetch /api/guild/.../logs');
+            try {
+                const res = await fetch('/api/guild/' + guildId + '/logs', { credentials: 'include' });
+                log('  status: ' + res.status);
+                if (res.status === 403) {
+                    document.getElementById('logs-list').innerHTML = '<div class="empty-state">❌ У вас нет прав модератора.</div>';
+                    return;
+                }
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                allLogs = await res.json();
+                log('  логов: ' + (allLogs || []).length);
+                buildChips();
+                renderLogs();
+            } catch (err) {
+                document.getElementById('logs-list').innerHTML =
+                    '<div class="empty-state">Ошибка загрузки: ' + escapeHtml(err.message) + '</div>';
+            }
+        }
+
+        function buildChips() {
+            const actions = ['all', ...new Set(allLogs.map(l => l.action).filter(Boolean))];
+            const chips = document.getElementById('chips');
+            const labels = { 'all': 'Все', 'Мут': '🔇 Мут', 'Анмут': '🔊 Анмут', 'Очистка чата': '🧹 Очистка', 'Объявление': '📢 Объявление' };
+            chips.innerHTML = actions.map(a =>
+                `<button class="chip ${a === 'all' ? 'active' : ''}" data-action="${escapeHtml(a)}" onclick="filterLogs('${escapeHtml(a)}', this)">${labels[a] || escapeHtml(a)}</button>`
+            ).join('');
+        }
+
+        function filterLogs(action, btn) {
+            currentAction = action;
+            document.querySelectorAll('#chips .chip').forEach(c => c.classList.remove('active'));
+            if (btn) btn.classList.add('active');
+            renderLogs();
+        }
+
+        document.getElementById('search-moderator').addEventListener('input', (e) => {
+            currentSearch = e.target.value.toLowerCase().trim();
+            renderLogs();
+        });
+
+        function renderLogs() {
+            const list = document.getElementById('logs-list');
+            const filtered = allLogs.filter(log => {
+                if (currentAction !== 'all' && log.action !== currentAction) return false;
+                if (currentSearch && !String(log.username || '').toLowerCase().includes(currentSearch)) return false;
+                return true;
+            });
+            document.getElementById('counter').textContent = `Показано: ${filtered.length} из ${allLogs.length}`;
+
+            if (filtered.length === 0) {
+                list.innerHTML = '<div class="empty-state">Логов по фильтру не найдено.</div>';
+                return;
+            }
+
+            list.innerHTML = filtered.map(log => {
+                const date = new Date(log.date).toLocaleString('ru-RU', {
+                    day: '2-digit', month: '2-digit', year: 'numeric',
+                    hour: '2-digit', minute: '2-digit'
+                });
+                return `
+                    <div class="log-item">
+                        <div class="log-time">${date}</div>
+                        <div class="log-content">
+                            <div class="log-user">${escapeHtml(log.username || 'Неизвестный')}</div>
+                            <div class="log-action">${escapeHtml(log.action || '—')}</div>
+                            <div class="log-details">${escapeHtml(log.details || '')}</div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+            log('render: отрисовано ' + filtered.length);
+        }
+
+        loadLogs();
+    </script>
+</body>
+</html>

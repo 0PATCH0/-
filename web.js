@@ -13,9 +13,24 @@ const { refreshRosterMessage } = require('./roster-refresh');
 const OWNER_ID = '439798786059927552';
 
 const app = express();
-app.use(express.json());
+app.set('trust proxy', 1);
+app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true })); // <-- ДОБАВИТЬ ВОТ ЭТУ СТРОКУ
-app.use(session({ secret: 'super_secret_bot_key_123', resave: false, saveUninitialized: false, cookie: { secure: false } }));
+if (!process.env.SESSION_SECRET) {
+    console.warn('[WEB] SESSION_SECRET is not set. Set a long random secret in production.');
+}
+app.use(session({
+    name: 'choba.sid',
+    secret: process.env.SESSION_SECRET || 'development-only-secret-change-me',
+    resave: false,
+    saveUninitialized: false,
+    cookie: {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: process.env.NODE_ENV === 'production',
+        maxAge: 7 * 24 * 60 * 60 * 1000
+    }
+}));
 app.use(passport.initialize());
 app.use(passport.session());
 app.use(express.static(path.join(__dirname, 'public')));

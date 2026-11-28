@@ -1,2 +1,3 @@
 node_modules/
 .env
+\n.env.example.local\n*.log\n

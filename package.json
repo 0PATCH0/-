@@ -4,16 +4,17 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "start": "node index.js"
+    "start": "node index.js",
+    "check": "node --check index.js && node --check web.js && node --check models.js && node --check roster-refresh.js && node --check deploy-cammands.js"
   },
   "dependencies": {
-  "discord.js": "^14.14.1",
-  "dotenv": "^16.4.5",
-  "mongoose": "^8.2.0",
-  "express": "^4.18.2",
-  "express-session": "^1.17.3",
-  "passport": "^0.7.0",
-  "passport-discord": "^0.1.4",
-  "node-cron": "^3.0.3"
+    "discord.js": "^14.14.1",
+    "dotenv": "^16.4.5",
+    "mongoose": "^8.2.0",
+    "express": "^4.18.2",
+    "express-session": "^1.17.3",
+    "passport": "^0.7.0",
+    "passport-discord": "^0.1.4",
+    "node-cron": "^3.0.3"
   }
 }

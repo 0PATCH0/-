@@ -46,15 +46,6 @@ async function registerCommands() {
         console.log(`[DISCORD] Обновление ${commandsArray.length} слэш-команд.`);
         await rest.put(Routes.applicationCommands(process.env.CLIENT_ID), { body: commandsArray });
         console.log('[DISCORD] ✅ Глобальные команды зарегистрированы!');
-        
-        client.guilds.cache.forEach(async (guild) => {
-            try {
-                await rest.put(Routes.applicationGuildCommands(process.env.CLIENT_ID, guild.id), { body: commandsArray });
-                console.log(`[DISCORD] ✅ Локальные команды для "${guild.name}" обновлены!`);
-            } catch (err) {
-                console.error(`[DISCORD] ❌ Ошибка локальных команд для ${guild.name}:`, err.message);
-            }
-        });
     } catch (error) {
         console.error('[DISCORD] ❌ Ошибка регистрации команд:', error);
     }
